@@ -1,0 +1,167 @@
+{
+  "info": {
+    "_postman_id": "b8f34521-2c5f-4c4c-8b2f-9d8f0132f602",
+    "name": "ВышМаркет API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "userId", "value": "student-42" },
+    { "key": "ghostUserId", "value": "no-account-user" },
+    { "key": "orderId", "value": "" },
+    { "key": "failedOrderId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Healthcheck",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "2. Создать счёт пользователя",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "url": "{{baseUrl}}/api/accounts"
+      }
+    },
+    {
+      "name": "3. Повторное создание счёта (409 Conflict)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "url": "{{baseUrl}}/api/accounts"
+      }
+    },
+    {
+      "name": "4. Пополнить счёт на 300",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 300\n}"
+        },
+        "url": "{{baseUrl}}/api/accounts/top-up"
+      }
+    },
+    {
+      "name": "5. Посмотреть баланс счёта",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "url": "{{baseUrl}}/api/accounts/balance"
+      }
+    },
+    {
+      "name": "6. Создать заказ на 120 (асинхронная оплата -> FINISHED)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const data = pm.response.json();",
+              "if (data.id) pm.collectionVariables.set('orderId', data.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 120,\n  \"description\": \"Кружка «Я сдал КПО»\"\n}"
+        },
+        "url": "{{baseUrl}}/api/orders"
+      }
+    },
+    {
+      "name": "7. Проверить статус заказа (ожидаем FINISHED)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+      }
+    },
+    {
+      "name": "8. Создать заказ на 9999 (недостаточно средств -> CANCELLED)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const data = pm.response.json();",
+              "if (data.id) pm.collectionVariables.set('failedOrderId', data.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 9999,\n  \"description\": \"Термос «Горячий фикс» (лимитированный)\"\n}"
+        },
+        "url": "{{baseUrl}}/api/orders"
+      }
+    },
+    {
+      "name": "9. Проверить статус отменённого заказа (ожидаем CANCELLED)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "url": "{{baseUrl}}/api/orders/{{failedOrderId}}"
+      }
+    },
+    {
+      "name": "10. Создать заказ без счёта (Account not found -> CANCELLED)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-User-Id", "value": "{{ghostUserId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 90,\n  \"description\": \"Книга «Inbox для чайников»\"\n}"
+        },
+        "url": "{{baseUrl}}/api/orders"
+      }
+    },
+    {
+      "name": "11. Список всех заказов пользователя",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "url": "{{baseUrl}}/api/orders"
+      }
+    }
+  ]
+}

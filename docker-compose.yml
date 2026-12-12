@@ -1,0 +1,123 @@
+services:
+  orders-db:
+    image: postgres:16-alpine
+    container_name: vyshmarket-orders-db
+    environment:
+      POSTGRES_DB: orders_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - orders_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d orders_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - vyshmarket-net
+    restart: unless-stopped
+
+  payments-db:
+    image: postgres:16-alpine
+    container_name: vyshmarket-payments-db
+    environment:
+      POSTGRES_DB: payments_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - payments_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payments_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - vyshmarket-net
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: vyshmarket-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - vyshmarket-net
+    restart: unless-stopped
+
+  orders-service:
+    build:
+      context: .
+      dockerfile: src/VyshMarket.Orders/Dockerfile
+    container_name: vyshmarket-orders
+    environment:
+      ASPNETCORE_URLS: http://+:8081
+      DATABASE_URL: Host=orders-db;Port=5432;Database=orders_db;Username=postgres;Password=postgres
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+    depends_on:
+      orders-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - vyshmarket-net
+    restart: unless-stopped
+
+  payments-service:
+    build:
+      context: .
+      dockerfile: src/VyshMarket.Payments/Dockerfile
+    container_name: vyshmarket-payments
+    environment:
+      ASPNETCORE_URLS: http://+:8082
+      DATABASE_URL: Host=payments-db;Port=5432;Database=payments_db;Username=postgres;Password=postgres
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+    depends_on:
+      payments-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - vyshmarket-net
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: src/VyshMarket.Gateway/Dockerfile
+    container_name: vyshmarket-gateway
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ORDERS_SERVICE_URL: http://orders-service:8081
+      PAYMENTS_SERVICE_URL: http://payments-service:8082
+      UPSTREAM_TIMEOUT_SECONDS: "10"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - orders-service
+      - payments-service
+    networks:
+      - vyshmarket-net
+    restart: unless-stopped
+
+volumes:
+  orders_db_data:
+  payments_db_data:
+
+networks:
+  vyshmarket-net:
+    driver: bridge
